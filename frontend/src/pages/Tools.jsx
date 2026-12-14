@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { toolsAPI } from '../services/api';
+import { useState, useEffect } from 'react';
+import { toolsAPI, getErrorMessage } from '../services/api';
 
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -18,6 +18,9 @@ function ResizerTab() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  useEffect(() => () => { if (result?.url) URL.revokeObjectURL(result.url); }, [result]);
 
   const handleFile = (e) => {
     const f = e.target.files[0];
@@ -44,7 +47,7 @@ function ResizerTab() {
       const blob = new Blob([res.data], { type: 'image/jpeg' });
       setResult({ url: URL.createObjectURL(blob), blob, size: blob.size });
     } catch (err) {
-      setError(err.response?.data?.message || 'Resize failed');
+      setError(getErrorMessage(err, 'Resize failed'));
     } finally { setLoading(false); }
   };
 
@@ -134,6 +137,9 @@ function AadhaarTab() {
   const handleFront = (e) => { const f = e.target.files[0]; if (f) { setFront(f); setFrontPreview(URL.createObjectURL(f)); } };
   const handleBack = (e) => { const f = e.target.files[0]; if (f) { setBack(f); setBackPreview(URL.createObjectURL(f)); } };
 
+  useEffect(() => () => { if (frontPreview) URL.revokeObjectURL(frontPreview); }, [frontPreview]);
+  useEffect(() => () => { if (backPreview) URL.revokeObjectURL(backPreview); }, [backPreview]);
+
   const handleCombine = async () => {
     if (!front || !back) { setError('Please upload both front and back images'); return; }
     setLoading(true); setError(''); setSuccess('');
@@ -149,7 +155,7 @@ function AadhaarTab() {
       downloadBlob(blob, `aadhaar_combined.${ext}`);
       setSuccess('Combined file downloaded successfully!');
     } catch (err) {
-      setError(err.response?.data?.message || 'Combine failed');
+      setError(getErrorMessage(err, 'Combine failed'));
     } finally { setLoading(false); }
   };
 

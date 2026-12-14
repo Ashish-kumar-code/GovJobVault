@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { notificationsAPI } from '../services/api';
 
@@ -13,14 +13,24 @@ const NAV_LINKS = [
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [unreadCount, setUnreadCount] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  useEffect(() => {
+  const refreshUnreadCount = useCallback(() => {
     notificationsAPI.getUnreadCount()
       .then((res) => setUnreadCount(res.data.data || 0))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    refreshUnreadCount();
+  }, [location.pathname, refreshUnreadCount]);
+
+  useEffect(() => {
+    window.addEventListener('notifications-updated', refreshUnreadCount);
+    return () => window.removeEventListener('notifications-updated', refreshUnreadCount);
+  }, [refreshUnreadCount]);
 
   const handleLogout = () => { logout(); navigate('/login'); };
 
@@ -48,7 +58,7 @@ export default function Layout() {
                 </NavLink>
               ))}
 
-              <NavLink to="/notifications" className={linkClass}>
+              <NavLink to="/notifications" aria-label="Notifications" className={linkClass}>
                 <span className="relative">
                   🔔
                   {unreadCount > 0 && (
@@ -70,7 +80,13 @@ export default function Layout() {
             </div>
 
             {/* Mobile Hamburger */}
-            <button onClick={() => setMobileOpen(!mobileOpen)} className="md:hidden p-2 text-gray-600 hover:text-gray-900">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(!mobileOpen)}
+              aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileOpen}
+              className="md:hidden p-2 text-gray-600 hover:text-gray-900"
+            >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 {mobileOpen
                   ? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

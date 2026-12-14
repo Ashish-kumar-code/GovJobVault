@@ -4,7 +4,7 @@
   "description": "One-click profile field copy & auto-fill for government job forms.",
   "version": "1.0.0",
   "permissions": ["storage", "activeTab", "clipboardWrite"],
-  "host_permissions": ["http://localhost:8080/*"],
+  "host_permissions": ["http://localhost:8080/*", "https://*.onrender.com/*"],
   "action": {
     "default_popup": "popup.html",
     "default_icon": {

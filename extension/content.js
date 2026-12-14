@@ -148,6 +148,10 @@
       80% { opacity: 1; }
       100% { opacity: 0; }
     }
+    @media (prefers-reduced-motion: reduce) {
+      .gjv-panel, .gjv-toast { animation: none; }
+      .gjv-fab, .gjv-copy-btn, .gjv-fill-btn, .gjv-refresh-btn { transition: none; }
+    }
   `;
   shadow.appendChild(style);
 
@@ -380,24 +384,46 @@
   // ════════════════════════════════════════
   // 9. AUTO-FILL LOGIC
   // ════════════════════════════════════════
+  // Specific/compound fields MUST come before generic "name" (fullName)
   const FIELD_MAP = [
-    { key: "fullName",      patterns: ["name", "full_name", "fullname", "applicant_name", "candidate_name", "cand_name"] },
     { key: "fatherName",    patterns: ["father", "father_name", "fathername", "fathers_name", "father_s_name"] },
     { key: "motherName",    patterns: ["mother", "mother_name", "mothername", "mothers_name", "mother_s_name"] },
     { key: "dateOfBirth",   patterns: ["dob", "date_of_birth", "birth_date", "birthdate", "dateofbirth"] },
     { key: "gender",        patterns: ["gender", "sex"] },
     { key: "category",      patterns: ["category", "caste", "reservation"] },
-    { key: "aadhaarNumber", patterns: ["aadhaar", "aadhar", "uid", "aadhaar_number", "aadhar_no", "aadhaar_no"] },
-    { key: "phone",         patterns: ["mobile", "phone", "contact", "mobile_number", "mobile_no", "phonenumber", "telephone", "mob"] },
+    { key: "aadhaarNumber", patterns: ["aadhaar", "aadhar", "uidai", "aadhaar_number", "aadhar_no", "aadhaar_no"] },
     { key: "email",         patterns: ["email", "email_id", "email_address", "emailid", "e_mail"] },
+    { key: "phone",         patterns: ["mobile", "phone", "contact_no", "mobile_number", "mobile_no", "phonenumber", "telephone"] },
     { key: "address",       patterns: ["address", "permanent_address", "correspondence_address", "full_address", "residential_address"] },
     { key: "state",         patterns: ["state", "home_state", "domicile"] },
-    { key: "pincode",       patterns: ["pincode", "pin", "zip", "postal_code", "pin_code", "zipcode"] },
+    { key: "pincode",       patterns: ["pincode", "pin_code", "postal_code", "zipcode", "zip_code"] },
     { key: "rollNumber",    patterns: ["roll_no", "rollno", "roll_number", "rollnumber"] },
-    { key: "marks",         patterns: ["marks", "percentage", "cgpa", "score", "total_marks"] },
+    { key: "rollCode",      patterns: ["roll_code", "rollcode"] },
+    { key: "marks",         patterns: ["marks", "percentage", "cgpa", "total_marks"] },
     { key: "board",         patterns: ["board", "university", "board_university"] },
     { key: "passingYear",   patterns: ["passing_year", "year_of_passing", "pass_year", "yop"] },
+    {
+      key: "fullName",
+      patterns: ["full_name", "fullname", "applicant_name", "candidate_name", "cand_name", "name"],
+      exclude: ["father", "mother", "guardian", "spouse", "husband", "wife", "user", "login", "bank", "branch", "school", "college", "institute", "university", "post", "exam", "file", "company"],
+    },
   ];
+
+  function normalizeText(value) {
+    return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  }
+
+  function matchesPattern(matchTexts, patterns, exclude = []) {
+    return matchTexts.some((text) => {
+      if (!text || text.length < 2) return false;
+      if (exclude.some((ex) => text.includes(ex))) return false;
+      const tokens = text.split("_").filter(Boolean);
+      return patterns.some((p) => {
+        if (p.length <= 3) return tokens.includes(p);
+        return text === p || text.includes(p);
+      });
+    });
+  }
 
   function autoFillForm(profile) {
     const inputs = document.querySelectorAll("input, textarea, select");
@@ -414,24 +440,26 @@
         input.name, input.id, input.placeholder,
         input.getAttribute("aria-label"),
         input.getAttribute("data-field"),
-      ].filter(Boolean).map((t) => t.toLowerCase().replace(/[\s-]+/g, "_"));
+      ].filter(Boolean).map(normalizeText);
 
       // Also check associated <label> text (improvement #4)
-      const labelEl = input.id ? document.querySelector(`label[for="${input.id}"]`) : null;
-      if (labelEl) matchTexts.push(labelEl.textContent.toLowerCase().replace(/[\s-]+/g, "_"));
+      if (input.id) {
+        try {
+          const labelEl = document.querySelector(`label[for="${CSS.escape(input.id)}"]`);
+          if (labelEl) matchTexts.push(normalizeText(labelEl.textContent));
+        } catch {
+          // Ignore malformed selector edge cases
+        }
+      }
       // Parent label
       const parentLabel = input.closest("label");
-      if (parentLabel) matchTexts.push(parentLabel.textContent.toLowerCase().replace(/[\s-]+/g, "_"));
+      if (parentLabel) matchTexts.push(normalizeText(parentLabel.textContent));
 
-      for (const { key, patterns } of FIELD_MAP) {
+      for (const { key, patterns, exclude } of FIELD_MAP) {
         const value = profile[key];
         if (!value) continue;
 
-        const matched = patterns.some((p) =>
-          matchTexts.some((t) => t.includes(p) || p.includes(t))
-        );
-
-        if (matched) {
+        if (matchesPattern(matchTexts, patterns, exclude)) {
           // For select elements, try to match option value/text
           if (input.tagName === "SELECT") {
             const options = Array.from(input.options);

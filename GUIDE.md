@@ -24,7 +24,7 @@ It's like a **personal vault for form-filling data** — useful for students, jo
 ```
 GovJobValut/
 ├── backend/          → Spring Boot 3.4.1 + Java 21 (REST API)
-├── frontend/         → React 18 + Vite + Tailwind CSS (Web App)
+├── frontend/         → React 19 + Vite + Tailwind CSS (Web App)
 ├── extension/        → Chrome/Edge Browser Extension (Manifest V3)
 ├── docker-compose.yml → PostgreSQL database container
 ├── README.md         → Portfolio-ready README for GitHub
@@ -38,7 +38,7 @@ GovJobValut/
 | Backend API | Spring Boot 3.4.1, Java 21 | Industry standard, scalable, secure |
 | Database | PostgreSQL 16 | Reliable, free, great for production |
 | Authentication | JWT + BCrypt | Stateless auth, password hashing |
-| Frontend | React 18 + Tailwind CSS | Fast, component-based, beautiful UI |
+| Frontend | React 19 + Tailwind CSS | Fast, component-based, beautiful UI |
 | Image Processing | Thumbnailator | Simple Java library for resizing/compressing |
 | PDF Generation | OpenPDF | Creates professional A4 resume PDFs |
 | Browser Extension | Chrome Manifest V3 | Works on Chrome, Edge, Brave |
@@ -92,7 +92,7 @@ Open a **new terminal** (keep the first one open):
 
 ```bash
 cd "e:\Ashish Choubey\GovJobValut\backend"
-.\mvnw.cmd spring-boot:run
+mvn spring-boot:run
 ```
 
 **First time:** This downloads all Java dependencies (~3–5 minutes). Be patient.
@@ -506,8 +506,8 @@ docker-compose down -v         # Stops AND deletes all data (clean start)
 Just repeat Steps 1-3:
 ```bash
 docker-compose up -d              # Start DB
-cd backend && .\mvnw.cmd spring-boot:run   # Start API
-cd frontend && npm run dev         # Start website
+cd backend; mvn spring-boot:run   # Start API
+cd frontend; npm run dev          # Start website
 ```
 No need to `npm install` again (only first time).
 
@@ -518,7 +518,7 @@ No need to `npm install` again (only first time).
 | Problem | Cause | Fix |
 |---------|-------|-----|
 | `Port 5432 already in use` | Another PostgreSQL running | Stop the other one, or change port in `docker-compose.yml` + `application.yml` |
-| `mvnw.cmd is not recognized` | Wrong directory | Make sure you're in the `backend/` folder |
+| `mvn is not recognized` | Maven not installed or not in PATH | Install Maven 3.9+ and open a new terminal |
 | Backend fails to start | Database not running | Run `docker-compose up -d` first, then start backend |
 | `npm install` fails | Corrupted node_modules | Delete `node_modules/` and `package-lock.json`, run `npm install` again |
 | Frontend shows blank page | Backend not running | Start backend first, then frontend |

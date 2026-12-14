@@ -18,7 +18,7 @@ public class SwaggerConfig {
             .info(new Info()
                 .title("GovJobVault API")
                 .version("1.0.0")
-                .description("Phase 1: Authentication + Multi-Profile Vault"))
+                .description("Profiles, Documents, Job Application Tracker, Notifications, Tools & Resume API"))
             .addSecurityItem(new SecurityRequirement().addList(scheme))
             .components(new Components()
                 .addSecuritySchemes(scheme, new SecurityScheme()

@@ -26,7 +26,10 @@ public class JwtService {
     }
 
     public Long extractUserId(String token) {
-        return extractClaim(token, claims -> claims.get("userId", Long.class));
+        return extractClaim(token, claims -> {
+            Number id = claims.get("userId", Number.class);
+            return id != null ? id.longValue() : null;
+        });
     }
 
     public <T> T extractClaim(String token, Function<Claims, T> resolver) {

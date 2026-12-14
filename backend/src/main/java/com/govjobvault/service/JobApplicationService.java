@@ -85,6 +85,8 @@ public class JobApplicationService {
         if (req.getProfileId() != null) {
             Profile profile = profileRepo.findByIdAndUser(req.getProfileId(), user).orElse(null);
             app.setProfile(profile);
+        } else {
+            app.setProfile(null);
         }
 
         app = appRepo.save(app);

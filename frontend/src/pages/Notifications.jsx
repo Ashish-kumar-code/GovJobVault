@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { notificationsAPI } from '../services/api';
+import { notificationsAPI, getErrorMessage } from '../services/api';
 
 const TYPE_ICONS = {
   EXAM: '📅', ADMIT_CARD: '📄', RESULT: '🏆', REMINDER: '🔔', SYSTEM: 'ℹ️',
@@ -22,6 +22,7 @@ function timeAgo(dateStr) {
 export default function Notifications() {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => { fetchAll(); }, []);
 
@@ -29,22 +30,31 @@ export default function Notifications() {
     try {
       const res = await notificationsAPI.getAll();
       setNotifications(res.data.data || []);
-    } catch { /* ignore */ }
-    finally { setLoading(false); }
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to load notifications'));
+    } finally { setLoading(false); }
   };
 
   const handleMarkRead = async (id) => {
+    setError('');
     try {
       await notificationsAPI.markAsRead(id);
-      setNotifications(notifications.map((n) => n.id === id ? { ...n, isRead: true } : n));
-    } catch { /* ignore */ }
+      setNotifications((prev) => prev.map((n) => n.id === id ? { ...n, isRead: true } : n));
+      window.dispatchEvent(new Event('notifications-updated'));
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to mark notification as read'));
+    }
   };
 
   const handleMarkAllRead = async () => {
+    setError('');
     try {
       await notificationsAPI.markAllAsRead();
-      setNotifications(notifications.map((n) => ({ ...n, isRead: true })));
-    } catch { /* ignore */ }
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      window.dispatchEvent(new Event('notifications-updated'));
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to mark all notifications as read'));
+    }
   };
 
   const unread = notifications.filter((n) => !n.isRead).length;
@@ -67,6 +77,10 @@ export default function Notifications() {
           </button>
         )}
       </div>
+
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">{error}</div>
+      )}
 
       {notifications.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-xl border border-gray-200">

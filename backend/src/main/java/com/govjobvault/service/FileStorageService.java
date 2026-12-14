@@ -60,7 +60,7 @@ public class FileStorageService {
      */
     public Resource load(String storedFileName) {
         try {
-            Path filePath = uploadPath.resolve(storedFileName).normalize();
+            Path filePath = resolveWithinUploadDir(storedFileName);
             Resource resource = new UrlResource(filePath.toUri());
             if (resource.exists() && resource.isReadable()) {
                 return resource;
@@ -75,13 +75,22 @@ public class FileStorageService {
      * Deletes a file from disk.
      */
     public void delete(String storedFileName) {
+        if (storedFileName == null || storedFileName.isBlank()) return;
         try {
-            Path filePath = uploadPath.resolve(storedFileName).normalize();
+            Path filePath = resolveWithinUploadDir(storedFileName);
             Files.deleteIfExists(filePath);
             log.debug("Deleted file: {}", storedFileName);
         } catch (IOException e) {
             log.warn("Could not delete file: {}", storedFileName, e);
         }
+    }
+
+    private Path resolveWithinUploadDir(String storedFileName) {
+        Path resolved = uploadPath.resolve(storedFileName).normalize();
+        if (!resolved.startsWith(uploadPath)) {
+            throw new SecurityException("Invalid file path: " + storedFileName);
+        }
+        return resolved;
     }
 
     /**

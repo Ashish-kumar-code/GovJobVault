@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { profilesAPI, documentsAPI, resumeAPI } from '../services/api';
+import { profilesAPI, documentsAPI, resumeAPI, getErrorMessage } from '../services/api';
 
 const GENDER_OPTIONS = ['MALE', 'FEMALE', 'OTHER'];
 const CATEGORY_OPTIONS = ['General', 'OBC', 'SC', 'ST', 'EWS'];
@@ -21,6 +21,55 @@ const DOC_TYPES = [
   { key: 'AADHAAR_BACK', label: 'Aadhaar Back', icon: '🪪', pathField: 'aadhaarBackPath' },
 ];
 
+function FormInput({ label, name, value, onChange, type = 'text', required = false, placeholder = '' }) {
+  const inputId = `profile-${name}`;
+  return (
+    <div>
+      <label htmlFor={inputId} className="block text-sm font-medium text-gray-700 mb-1">
+        {label}{required && <span className="text-red-500"> *</span>}
+      </label>
+      <input
+        id={inputId}
+        type={type}
+        value={value}
+        onChange={onChange}
+        required={required}
+        placeholder={placeholder}
+        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-colors text-sm"
+      />
+    </div>
+  );
+}
+
+function FormSelect({ label, name, value, onChange, options, placeholder }) {
+  const selectId = `profile-${name}`;
+  return (
+    <div>
+      <label htmlFor={selectId} className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+      <select
+        id={selectId}
+        value={value}
+        onChange={onChange}
+        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-colors text-sm bg-white"
+      >
+        <option value="">{placeholder || 'Select...'}</option>
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function FormSection({ title, children }) {
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 p-6 mb-5">
+      <h3 className="text-lg font-semibold text-gray-900 mb-4 pb-3 border-b border-gray-100">{title}</h3>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export default function ProfileForm() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -38,22 +87,27 @@ export default function ProfileForm() {
   const [resumeMsg, setResumeMsg] = useState('');
 
   useEffect(() => {
-    if (isEdit) {
-      profilesAPI.getById(id)
-        .then((res) => {
-          const p = res.data.data;
-          setForm({
-            ...EMPTY_FORM,
-            ...Object.fromEntries(Object.entries(p).filter(([_, v]) => v != null).map(([k, v]) => [k, String(v)])),
-            dateOfBirth: p.dateOfBirth || '',
-          });
-        })
-        .catch(() => setError('Failed to load profile'))
-        .finally(() => setFetching(false));
+    if (!isEdit) {
+      setForm(EMPTY_FORM);
+      setFetching(false);
+      return;
     }
-  }, [id]);
+    setFetching(true);
+    profilesAPI.getById(id)
+      .then((res) => {
+        const p = res.data.data || {};
+        const nextForm = { ...EMPTY_FORM };
+        for (const key of Object.keys(EMPTY_FORM)) {
+          if (p[key] != null) nextForm[key] = String(p[key]);
+        }
+        nextForm.dateOfBirth = p.dateOfBirth || '';
+        setForm(nextForm);
+      })
+      .catch((err) => setError(getErrorMessage(err, 'Failed to load profile')))
+      .finally(() => setFetching(false));
+  }, [id, isEdit]);
 
-  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const set = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -67,7 +121,7 @@ export default function ProfileForm() {
       else { await profilesAPI.create(payload); }
       navigate('/');
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save profile');
+      setError(getErrorMessage(err, 'Failed to save profile'));
     } finally { setLoading(false); }
   };
 
@@ -88,7 +142,7 @@ export default function ProfileForm() {
       if (pathField) setForm((f) => ({ ...f, [pathField]: 'uploaded' }));
     } catch (err) {
       setUploadStatus((p) => ({ ...p, [docType]: 'error' }));
-      setUploadMsg((p) => ({ ...p, [docType]: err.response?.data?.message || 'Upload failed' }));
+      setUploadMsg((p) => ({ ...p, [docType]: getErrorMessage(err, 'Upload failed') }));
     }
   };
 
@@ -99,7 +153,10 @@ export default function ProfileForm() {
       const a = document.createElement('a');
       a.href = url; a.download = `${docType.toLowerCase()}.jpg`; a.click();
       URL.revokeObjectURL(url);
-    } catch { alert('Download failed — document may not exist yet.'); }
+    } catch (err) {
+      setUploadStatus((p) => ({ ...p, [docType]: 'error' }));
+      setUploadMsg((p) => ({ ...p, [docType]: getErrorMessage(err, 'Download failed — document may not exist yet.') }));
+    }
   };
 
   if (fetching) {
@@ -110,38 +167,10 @@ export default function ProfileForm() {
     );
   }
 
-  const Input = ({ label, name, type = 'text', required = false, placeholder = '' }) => (
-    <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">{label}{required && <span className="text-red-500"> *</span>}</label>
-      <input type={type} value={form[name]} onChange={set(name)} required={required} placeholder={placeholder}
-        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-sm" />
-    </div>
-  );
-
-  const Select = ({ label, name, options, placeholder }) => (
-    <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
-      <select value={form[name]} onChange={set(name)}
-        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-sm bg-white">
-        <option value="">{placeholder || 'Select...'}</option>
-        {options.map((o) => <option key={o} value={o}>{o}</option>)}
-      </select>
-    </div>
-  );
-
-  const Section = ({ title, children }) => (
-    <div className="bg-white rounded-xl border border-gray-200 p-6 mb-5">
-      <h3 className="text-lg font-semibold text-gray-900 mb-4 pb-3 border-b border-gray-100">{title}</h3>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {children}
-      </div>
-    </div>
-  );
-
   return (
     <div>
       <div className="mb-6">
-        <button onClick={() => navigate('/')} className="text-sm text-gray-500 hover:text-primary-600 mb-2 inline-flex items-center gap-1">
+        <button type="button" onClick={() => navigate('/')} className="text-sm text-gray-500 hover:text-primary-600 mb-2 inline-flex items-center gap-1">
           ← Back to Dashboard
         </button>
         <h1 className="text-2xl font-bold text-gray-900">{isEdit ? 'Edit Profile' : 'Create New Profile'}</h1>
@@ -150,31 +179,31 @@ export default function ProfileForm() {
       {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6 text-sm">{error}</div>}
 
       <form onSubmit={handleSubmit}>
-        <Section title="Profile Identity">
-          <Input label="Profile Name" name="profileName" required placeholder='e.g. "My SSC Profile"' />
-        </Section>
+        <FormSection title="Profile Identity">
+          <FormInput label="Profile Name" name="profileName" value={form.profileName} onChange={set('profileName')} required placeholder='e.g. "My SSC Profile"' />
+        </FormSection>
 
-        <Section title="Personal Details">
-          <Input label="Full Name" name="fullName" placeholder="As on Aadhaar" />
-          <Input label="Father's Name" name="fatherName" />
-          <Input label="Mother's Name" name="motherName" />
-          <Input label="Date of Birth" name="dateOfBirth" type="date" />
-          <Select label="Gender" name="gender" options={GENDER_OPTIONS} />
-          <Select label="Category" name="category" options={CATEGORY_OPTIONS} placeholder="Select category" />
-          <Input label="Aadhaar Number" name="aadhaarNumber" placeholder="1234 5678 9012" />
-          <Input label="Phone" name="phone" type="tel" placeholder="+91 9876543210" />
-          <Input label="Email" name="email" type="email" placeholder="you@example.com" />
-        </Section>
+        <FormSection title="Personal Details">
+          <FormInput label="Full Name" name="fullName" value={form.fullName} onChange={set('fullName')} placeholder="As on Aadhaar" />
+          <FormInput label="Father's Name" name="fatherName" value={form.fatherName} onChange={set('fatherName')} />
+          <FormInput label="Mother's Name" name="motherName" value={form.motherName} onChange={set('motherName')} />
+          <FormInput label="Date of Birth" name="dateOfBirth" value={form.dateOfBirth} onChange={set('dateOfBirth')} type="date" />
+          <FormSelect label="Gender" name="gender" value={form.gender} onChange={set('gender')} options={GENDER_OPTIONS} />
+          <FormSelect label="Category" name="category" value={form.category} onChange={set('category')} options={CATEGORY_OPTIONS} placeholder="Select category" />
+          <FormInput label="Aadhaar Number" name="aadhaarNumber" value={form.aadhaarNumber} onChange={set('aadhaarNumber')} placeholder="1234 5678 9012" />
+          <FormInput label="Phone" name="phone" value={form.phone} onChange={set('phone')} type="tel" placeholder="+91 9876543210" />
+          <FormInput label="Email" name="email" value={form.email} onChange={set('email')} type="email" placeholder="you@example.com" />
+        </FormSection>
 
-        <Section title="Address">
+        <FormSection title="Address">
           <div className="sm:col-span-2 lg:col-span-3">
-            <label className="block text-sm font-medium text-gray-700 mb-1">Full Address</label>
-            <textarea value={form.address} onChange={set('address')} rows={2}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-sm" />
+            <label htmlFor="profile-address" className="block text-sm font-medium text-gray-700 mb-1">Full Address</label>
+            <textarea id="profile-address" value={form.address} onChange={set('address')} rows={2}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-colors text-sm" />
           </div>
-          <Input label="State" name="state" />
-          <Input label="Pincode" name="pincode" />
-        </Section>
+          <FormInput label="State" name="state" value={form.state} onChange={set('state')} />
+          <FormInput label="Pincode" name="pincode" value={form.pincode} onChange={set('pincode')} />
+        </FormSection>
 
         {/* ═══ Document Upload Section (only visible in Edit mode) ═══ */}
         {isEdit && (
@@ -191,6 +220,7 @@ export default function ProfileForm() {
                       {hasDoc && <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-bold">UPLOADED</span>}
                     </div>
                     <input type="file" accept="image/jpeg,image/png"
+                      aria-label={`Upload ${dt.label}`}
                       onChange={(e) => e.target.files[0] && handleDocUpload(dt.key, e.target.files[0])}
                       className="block w-full text-xs text-gray-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-primary-50 file:text-primary-700 file:font-medium hover:file:bg-primary-100 cursor-pointer"
                       disabled={status === 'uploading'} />
@@ -209,35 +239,35 @@ export default function ProfileForm() {
           </div>
         )}
 
-        <Section title="Education Details">
-          <Input label="Roll Number" name="rollNumber" />
-          <Input label="Roll Code" name="rollCode" />
-          <Input label="Marks / Percentage" name="marks" placeholder="e.g. 85%" />
-          <Input label="Board / University" name="board" />
-          <Input label="Passing Year" name="passingYear" placeholder="e.g. 2023" />
-        </Section>
+        <FormSection title="Education Details">
+          <FormInput label="Roll Number" name="rollNumber" value={form.rollNumber} onChange={set('rollNumber')} />
+          <FormInput label="Roll Code" name="rollCode" value={form.rollCode} onChange={set('rollCode')} />
+          <FormInput label="Marks / Percentage" name="marks" value={form.marks} onChange={set('marks')} placeholder="e.g. 85%" />
+          <FormInput label="Board / University" name="board" value={form.board} onChange={set('board')} />
+          <FormInput label="Passing Year" name="passingYear" value={form.passingYear} onChange={set('passingYear')} placeholder="e.g. 2023" />
+        </FormSection>
 
-        <Section title="Professional Details">
-          <Input label="LinkedIn URL" name="linkedinUrl" type="url" />
+        <FormSection title="Professional Details">
+          <FormInput label="LinkedIn URL" name="linkedinUrl" value={form.linkedinUrl} onChange={set('linkedinUrl')} type="url" />
           <div className="sm:col-span-2 lg:col-span-3">
-            <label className="block text-sm font-medium text-gray-700 mb-1">Skills</label>
-            <textarea value={form.skills} onChange={set('skills')} rows={2} placeholder="e.g. Java, React, SQL"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-sm" />
+            <label htmlFor="profile-skills" className="block text-sm font-medium text-gray-700 mb-1">Skills</label>
+            <textarea id="profile-skills" value={form.skills} onChange={set('skills')} rows={2} placeholder="e.g. Java, React, SQL"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-colors text-sm" />
           </div>
           <div className="sm:col-span-2 lg:col-span-3">
-            <label className="block text-sm font-medium text-gray-700 mb-1">Certificates</label>
-            <textarea value={form.certificates} onChange={set('certificates')} rows={2} placeholder="e.g. AWS Certified"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition text-sm" />
+            <label htmlFor="profile-certificates" className="block text-sm font-medium text-gray-700 mb-1">Certificates</label>
+            <textarea id="profile-certificates" value={form.certificates} onChange={set('certificates')} rows={2} placeholder="e.g. AWS Certified"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-colors text-sm" />
           </div>
-        </Section>
+        </FormSection>
 
-        <Section title="Other Details">
-          <Input label="Body Marks / Identification" name="bodyMarks" placeholder="e.g. Mole on left cheek" />
-        </Section>
+        <FormSection title="Other Details">
+          <FormInput label="Body Marks / Identification" name="bodyMarks" value={form.bodyMarks} onChange={set('bodyMarks')} placeholder="e.g. Mole on left cheek" />
+        </FormSection>
 
         <div className="flex flex-wrap items-center gap-3 mt-6">
           <button type="submit" disabled={loading}
-            className="bg-primary-600 text-white px-6 py-2.5 rounded-lg font-semibold hover:bg-primary-700 disabled:opacity-50 transition-colors">
+            className="bg-primary-600 text-white px-6 py-2.5 rounded-lg font-semibold hover:bg-primary-700 active:scale-[0.98] disabled:opacity-50 transition-all">
             {loading ? 'Saving...' : (isEdit ? 'Update Profile' : 'Create Profile')}
           </button>
           {isEdit && (
@@ -245,17 +275,17 @@ export default function ProfileForm() {
               onClick={async () => {
                 setResumeLoading(true); setResumeMsg('');
                 try {
-                  const res = await resumeAPI.generate(parseInt(id));
+                  const res = await resumeAPI.generate(parseInt(id, 10));
                   const blob = new Blob([res.data], { type: 'application/pdf' });
                   const url = URL.createObjectURL(blob);
                   const a = document.createElement('a'); a.href = url;
                   a.download = (form.fullName || form.profileName || 'resume').replace(/[^a-zA-Z0-9]/g, '_') + '_Resume.pdf';
                   a.click(); URL.revokeObjectURL(url);
                   setResumeMsg('✅ Resume downloaded!');
-                } catch { setResumeMsg('❌ Failed to generate resume'); }
+                } catch (err) { setResumeMsg(`❌ ${getErrorMessage(err, 'Failed to generate resume')}`); }
                 finally { setResumeLoading(false); }
               }}
-              className="px-5 py-2.5 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 disabled:opacity-50 transition-colors">
+              className="px-5 py-2.5 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 active:scale-[0.98] disabled:opacity-50 transition-all">
               {resumeLoading ? 'Generating...' : '📄 Generate Resume'}
             </button>
           )}

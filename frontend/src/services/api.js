@@ -13,15 +13,32 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (res) => res,
-  (err) => {
-    if (err.response?.status === 401) {
+  async (err) => {
+    if (err.response?.data instanceof Blob) {
+      try {
+        const text = await err.response.data.text();
+        err.response.data = JSON.parse(text);
+      } catch {
+        err.response.data = { message: 'Request failed' };
+      }
+    }
+
+    const isAuthRequest = err.config?.url?.includes('/auth/');
+    const onAuthPage = window.location.pathname === '/login' || window.location.pathname === '/register';
+    if (err.response?.status === 401 && !isAuthRequest) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      window.location.href = '/login';
+      if (!onAuthPage) {
+        window.location.href = '/login';
+      }
     }
     return Promise.reject(err);
   }
 );
+
+export function getErrorMessage(err, fallback = 'Something went wrong') {
+  return err?.response?.data?.message || err?.message || fallback;
+}
 
 export const authAPI = {
   register: (data) => api.post('/auth/register', data),

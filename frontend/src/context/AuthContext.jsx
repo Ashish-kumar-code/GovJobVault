@@ -9,15 +9,23 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (token) {
-      authAPI.me()
-        .then((res) => setUser(res.data.data))
-        .catch(() => { logout(); })
-        .finally(() => setLoading(false));
-    } else {
+    if (!token) {
       setLoading(false);
+      return;
     }
-  }, []);
+    if (user) {
+      setLoading(false);
+      return;
+    }
+    authAPI.me()
+      .then((res) => setUser(res.data.data))
+      .catch(() => {
+        localStorage.removeItem('token');
+        setToken(null);
+        setUser(null);
+      })
+      .finally(() => setLoading(false));
+  }, [token, user]);
 
   const login = async (email, password) => {
     const res = await authAPI.login({ email, password });

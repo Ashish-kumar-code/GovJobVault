@@ -2,8 +2,11 @@ package com.govjobvault.service;
 
 import com.govjobvault.dto.ProfileRequest;
 import com.govjobvault.dto.ProfileResponse;
+import com.govjobvault.entity.Document;
 import com.govjobvault.entity.Profile;
 import com.govjobvault.entity.User;
+import com.govjobvault.repository.DocumentRepository;
+import com.govjobvault.repository.JobApplicationRepository;
 import com.govjobvault.repository.ProfileRepository;
 import com.govjobvault.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +21,9 @@ public class ProfileService {
 
     private final ProfileRepository profileRepository;
     private final UserRepository userRepository;
+    private final DocumentRepository documentRepository;
+    private final JobApplicationRepository jobApplicationRepository;
+    private final FileStorageService fileStorageService;
 
     @Transactional
     public ProfileResponse create(String email, ProfileRequest request) {
@@ -66,6 +72,19 @@ public class ProfileService {
                 .orElseThrow(() -> new RuntimeException("Profile not found with id: " + id));
 
         boolean wasDefault = profile.isDefault();
+
+        // Preserve job applications by unlinking the profile reference before deletion
+        jobApplicationRepository.unlinkProfile(profile);
+
+        // Remove stored document files and metadata linked to this profile
+        List<Document> docs = documentRepository.findByProfileOrderByCreatedAtDesc(profile);
+        for (Document doc : docs) {
+            fileStorageService.delete(doc.getStoredFileName());
+        }
+        if (!docs.isEmpty()) {
+            documentRepository.deleteAll(docs);
+        }
+
         profileRepository.delete(profile);
 
         // If deleted profile was default, assign default to the most recent remaining
@@ -120,8 +139,10 @@ public class ProfileService {
         p.setDateOfBirth(r.getDateOfBirth()); p.setGender(r.getGender()); p.setCategory(r.getCategory());
         p.setAadhaarNumber(r.getAadhaarNumber()); p.setPhone(r.getPhone()); p.setEmail(r.getEmail());
         p.setAddress(r.getAddress()); p.setState(r.getState()); p.setPincode(r.getPincode());
-        p.setPhotoPath(r.getPhotoPath()); p.setSignaturePath(r.getSignaturePath());
-        p.setAadhaarFrontPath(r.getAadhaarFrontPath()); p.setAadhaarBackPath(r.getAadhaarBackPath());
+        if (r.getPhotoPath() != null) p.setPhotoPath(r.getPhotoPath());
+        if (r.getSignaturePath() != null) p.setSignaturePath(r.getSignaturePath());
+        if (r.getAadhaarFrontPath() != null) p.setAadhaarFrontPath(r.getAadhaarFrontPath());
+        if (r.getAadhaarBackPath() != null) p.setAadhaarBackPath(r.getAadhaarBackPath());
         p.setRollNumber(r.getRollNumber()); p.setRollCode(r.getRollCode());
         p.setMarks(r.getMarks()); p.setBoard(r.getBoard()); p.setPassingYear(r.getPassingYear());
         p.setLinkedinUrl(r.getLinkedinUrl()); p.setSkills(r.getSkills()); p.setCertificates(r.getCertificates());

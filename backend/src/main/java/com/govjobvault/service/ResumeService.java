@@ -163,15 +163,19 @@ public class ResumeService {
 
     private void addContactRow(Document doc, Profile profile) throws DocumentException {
         StringBuilder contact = new StringBuilder();
-        if (profile.getPhone() != null) contact.append("📱 ").append(profile.getPhone());
-        if (profile.getEmail() != null) {
-            if (contact.length() > 0) contact.append("   |   ");
-            contact.append("✉ ").append(profile.getEmail());
+        if (profile.getPhone() != null && !profile.getPhone().isBlank()) {
+            contact.append("Phone: ").append(profile.getPhone());
         }
-        if (profile.getState() != null) {
+        if (profile.getEmail() != null && !profile.getEmail().isBlank()) {
             if (contact.length() > 0) contact.append("   |   ");
-            contact.append("📍 ").append(profile.getState());
-            if (profile.getPincode() != null) contact.append(" - ").append(profile.getPincode());
+            contact.append("Email: ").append(profile.getEmail());
+        }
+        if (profile.getState() != null && !profile.getState().isBlank()) {
+            if (contact.length() > 0) contact.append("   |   ");
+            contact.append("Location: ").append(profile.getState());
+            if (profile.getPincode() != null && !profile.getPincode().isBlank()) {
+                contact.append(" - ").append(profile.getPincode());
+            }
         }
 
         if (contact.length() > 0) {

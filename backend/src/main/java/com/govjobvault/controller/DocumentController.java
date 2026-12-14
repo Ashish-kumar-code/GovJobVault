@@ -98,9 +98,12 @@ public class DocumentController {
 
         Resource resource = fileStorageService.load(doc.getStoredFileName());
 
+        String safeFilename = (doc.getOriginalFileName() != null ? doc.getOriginalFileName() : type.name().toLowerCase() + ".jpg")
+                .replaceAll("[^a-zA-Z0-9._-]", "_");
+
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(doc.getContentType() != null ? doc.getContentType() : "application/octet-stream"))
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + doc.getOriginalFileName() + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + safeFilename + "\"")
                 .body(resource);
     }
 

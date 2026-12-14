@@ -1,5 +1,6 @@
 package com.govjobvault.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.govjobvault.enums.Gender;
 import lombok.*;
 import java.time.LocalDate;
@@ -47,6 +48,8 @@ public class ProfileResponse {
 
     // Other
     private String bodyMarks;
+
+    @JsonProperty("isDefault")
     private boolean isDefault;
 
     // Timestamps

@@ -1,5 +1,15 @@
 import { useState, useEffect } from 'react';
-import { profilesAPI, resumeAPI } from '../services/api';
+import { profilesAPI, resumeAPI, getErrorMessage } from '../services/api';
+
+function PreviewRow({ label, value }) {
+  if (!value) return null;
+  return (
+    <div className="flex justify-between py-1.5 border-b border-gray-100 last:border-0">
+      <span className="text-sm text-gray-500">{label}</span>
+      <span className="text-sm font-medium text-gray-900 text-right max-w-[200px] truncate">{value}</span>
+    </div>
+  );
+}
 
 export default function Resume() {
   const [profiles, setProfiles] = useState([]);
@@ -12,11 +22,11 @@ export default function Resume() {
   useEffect(() => {
     profilesAPI.getAll()
       .then((res) => setProfiles(res.data.data || []))
-      .catch(() => setError('Failed to load profiles'))
+      .catch((err) => setError(getErrorMessage(err, 'Failed to load profiles')))
       .finally(() => setLoading(false));
   }, []);
 
-  const selected = profiles.find((p) => p.id === parseInt(selectedId));
+  const selected = profiles.find((p) => p.id === parseInt(selectedId, 10));
 
   // Check if profile has enough data for a meaningful resume
   const hasMinData = selected && (selected.fullName || selected.email || selected.phone);
@@ -30,7 +40,7 @@ export default function Resume() {
     if (!selectedId) return;
     setGenerating(true); setError(''); setSuccess('');
     try {
-      const res = await resumeAPI.generate(parseInt(selectedId));
+      const res = await resumeAPI.generate(parseInt(selectedId, 10));
       const blob = new Blob([res.data], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -41,20 +51,13 @@ export default function Resume() {
       setSuccess('Resume downloaded successfully!');
     } catch (err) {
       if (err.response?.status === 403) setError('Access denied — this profile does not belong to you.');
-      else setError(err.response?.data?.message || 'Failed to generate resume');
+      else setError(getErrorMessage(err, 'Failed to generate resume'));
     } finally { setGenerating(false); }
   };
 
   if (loading) {
     return <div className="flex justify-center py-20"><div className="w-10 h-10 border-4 border-primary-500 border-t-transparent rounded-full animate-spin" /></div>;
   }
-
-  const Row = ({ label, value }) => value ? (
-    <div className="flex justify-between py-1.5 border-b border-gray-100 last:border-0">
-      <span className="text-sm text-gray-500">{label}</span>
-      <span className="text-sm font-medium text-gray-900 text-right max-w-[200px] truncate">{value}</span>
-    </div>
-  ) : null;
 
   return (
     <div>
@@ -134,12 +137,12 @@ export default function Resume() {
               {(selected.fatherName || selected.motherName || selected.dateOfBirth || selected.gender || selected.category) && (
                 <div className="mb-4">
                   <h4 className="text-xs font-bold text-primary-600 uppercase tracking-wider mb-2">Personal Details</h4>
-                  <Row label="Father's Name" value={selected.fatherName} />
-                  <Row label="Mother's Name" value={selected.motherName} />
-                  <Row label="Date of Birth" value={selected.dateOfBirth} />
-                  <Row label="Gender" value={selected.gender} />
-                  <Row label="Category" value={selected.category} />
-                  <Row label="Aadhaar" value={selected.aadhaarNumber} />
+                  <PreviewRow label="Father's Name" value={selected.fatherName} />
+                  <PreviewRow label="Mother's Name" value={selected.motherName} />
+                  <PreviewRow label="Date of Birth" value={selected.dateOfBirth} />
+                  <PreviewRow label="Gender" value={selected.gender} />
+                  <PreviewRow label="Category" value={selected.category} />
+                  <PreviewRow label="Aadhaar" value={selected.aadhaarNumber} />
                 </div>
               )}
 
@@ -147,9 +150,9 @@ export default function Resume() {
               {(selected.board || selected.marks || selected.passingYear) && (
                 <div className="mb-4">
                   <h4 className="text-xs font-bold text-primary-600 uppercase tracking-wider mb-2">Education</h4>
-                  <Row label="Board" value={selected.board} />
-                  <Row label="Marks" value={selected.marks} />
-                  <Row label="Year" value={selected.passingYear} />
+                  <PreviewRow label="Board" value={selected.board} />
+                  <PreviewRow label="Marks" value={selected.marks} />
+                  <PreviewRow label="Year" value={selected.passingYear} />
                 </div>
               )}
 

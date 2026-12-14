@@ -19,6 +19,7 @@ const profileSummary = $("#profile-summary");
 // ── Init: check state ──
 document.addEventListener("DOMContentLoaded", async () => {
   const state = await sendMsg({ type: "GET_STATE" });
+  if ($("#api-base")) $("#api-base").value = state.apiBase || "http://localhost:8080/api";
   if (state.isLoggedIn) {
     showDashboard(state);
   } else {
@@ -36,8 +37,9 @@ loginForm.addEventListener("submit", async (e) => {
 
   const email = $("#email").value;
   const password = $("#password").value;
+  const apiBase = $("#api-base")?.value?.trim();
 
-  const res = await sendMsg({ type: "LOGIN", email, password });
+  const res = await sendMsg({ type: "LOGIN", email, password, apiBase });
 
   if (res.success) {
     const state = await sendMsg({ type: "GET_STATE" });
@@ -102,9 +104,14 @@ function showDashboard(state) {
 }
 
 function renderProfiles(profiles, activeProfile) {
-  profileSelect.innerHTML = profiles
-    .map((p) => `<option value="${p.id}" ${activeProfile?.id === p.id ? "selected" : ""}>${p.profileName}${p.isDefault ? " ★" : ""}</option>`)
-    .join("");
+  profileSelect.innerHTML = "";
+  profiles.forEach((p) => {
+    const opt = document.createElement("option");
+    opt.value = String(p.id);
+    opt.selected = activeProfile?.id === p.id;
+    opt.textContent = `${p.profileName}${p.isDefault ? " ★" : ""}`;
+    profileSelect.appendChild(opt);
+  });
   if (activeProfile) renderSummary(activeProfile);
   else if (profiles.length > 0) renderSummary(profiles[0]);
 }
@@ -116,9 +123,23 @@ function renderSummary(p) {
     ["Email", p.email], ["Aadhaar", p.aadhaarNumber], ["State", p.state],
   ].filter(([, v]) => v);
 
-  profileSummary.innerHTML = rows
-    .map(([l, v]) => `<div class="row"><span class="label">${l}</span><span class="value">${v}</span></div>`)
-    .join("");
+  profileSummary.innerHTML = "";
+  rows.forEach(([labelText, valueText]) => {
+    const row = document.createElement("div");
+    row.className = "row";
+
+    const labelEl = document.createElement("span");
+    labelEl.className = "label";
+    labelEl.textContent = labelText;
+
+    const valueEl = document.createElement("span");
+    valueEl.className = "value";
+    valueEl.textContent = String(valueText);
+
+    row.appendChild(labelEl);
+    row.appendChild(valueEl);
+    profileSummary.appendChild(row);
+  });
 }
 
 function sendMsg(msg) {

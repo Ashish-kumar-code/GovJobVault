@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { applicationsAPI } from '../services/api';
+import { applicationsAPI, profilesAPI, getErrorMessage } from '../services/api';
 
 const DEPARTMENTS = ['SSC', 'UPSC', 'IBPS', 'Railway', 'State PSC', 'Banking', 'Defence', 'Teaching', 'Private', 'Other'];
 const STATUSES = ['APPLIED', 'ADMIT_CARD_RELEASED', 'EXAM_COMPLETED', 'RESULT_OUT', 'REJECTED', 'OTHER'];
@@ -21,34 +21,61 @@ const EMPTY_FORM = {
   status: 'APPLIED', officialLink: '', notes: '', profileId: '',
 };
 
+function buildPayload(source) {
+  const payload = {};
+  for (const key of Object.keys(EMPTY_FORM)) {
+    const val = source[key];
+    payload[key] = val === '' || val === undefined ? null : val;
+  }
+  payload.profileId = payload.profileId ? parseInt(payload.profileId, 10) : null;
+  return payload;
+}
+
 export default function Applications() {
   const [apps, setApps] = useState([]);
+  const [profiles, setProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [pageError, setPageError] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterDept, setFilterDept] = useState('');
   const [search, setSearch] = useState('');
 
   useEffect(() => { fetchAll(); }, []);
 
+  useEffect(() => {
+    if (!showModal) return;
+    const onKeyDown = (e) => { if (e.key === 'Escape') setShowModal(false); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showModal]);
+
   const fetchAll = async () => {
     try {
-      const res = await applicationsAPI.getAll();
-      setApps(res.data.data || []);
-    } catch { setError('Failed to load applications'); }
-    finally { setLoading(false); }
+      const [appsRes, profilesRes] = await Promise.all([
+        applicationsAPI.getAll(),
+        profilesAPI.getAll().catch(() => ({ data: { data: [] } })),
+      ]);
+      setApps(appsRes.data.data || []);
+      setProfiles(profilesRes.data.data || []);
+    } catch (err) {
+      setPageError(getErrorMessage(err, 'Failed to load applications'));
+    } finally {
+      setLoading(false);
+    }
   };
 
   const openAdd = () => { setForm(EMPTY_FORM); setEditId(null); setShowModal(true); setError(''); };
   const openEdit = (app) => {
-    setForm({
-      ...EMPTY_FORM,
-      ...Object.fromEntries(Object.entries(app).filter(([_, v]) => v != null).map(([k, v]) => [k, String(v)])),
-    });
+    const nextForm = { ...EMPTY_FORM };
+    for (const key of Object.keys(EMPTY_FORM)) {
+      if (app[key] != null) nextForm[key] = String(app[key]);
+    }
+    setForm(nextForm);
     setEditId(app.id); setShowModal(true); setError('');
   };
 
@@ -56,32 +83,40 @@ export default function Applications() {
     e.preventDefault();
     if (!form.jobTitle.trim()) { setError('Job title is required'); return; }
     setSaving(true); setError('');
-    const payload = {};
-    for (const [k, v] of Object.entries(form)) { payload[k] = v === '' ? null : v; }
-    if (payload.profileId) payload.profileId = parseInt(payload.profileId);
+    const payload = buildPayload(form);
     try {
       if (editId) { await applicationsAPI.update(editId, payload); }
       else { await applicationsAPI.create(payload); }
       setShowModal(false); fetchAll();
-    } catch (err) { setError(err.response?.data?.message || 'Save failed'); }
+    } catch (err) { setError(getErrorMessage(err, 'Save failed')); }
     finally { setSaving(false); }
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this application?')) return;
-    try { await applicationsAPI.delete(id); setApps(apps.filter((a) => a.id !== id)); }
-    catch { alert('Delete failed'); }
+    setPageError('');
+    try {
+      await applicationsAPI.delete(id);
+      setApps((prev) => prev.filter((a) => a.id !== id));
+    } catch (err) {
+      setPageError(getErrorMessage(err, 'Delete failed'));
+    }
   };
 
   // Quick status update (improvement #6)
   const handleStatusChange = async (app, newStatus) => {
+    setPageError('');
     try {
-      await applicationsAPI.update(app.id, { ...app, status: newStatus });
-      setApps(apps.map((a) => a.id === app.id ? { ...a, status: newStatus } : a));
-    } catch { alert('Status update failed'); }
+      const payload = buildPayload({ ...app, status: newStatus });
+      const res = await applicationsAPI.update(app.id, payload);
+      const updated = res.data.data;
+      setApps((prev) => prev.map((a) => a.id === app.id ? (updated || { ...a, status: newStatus }) : a));
+    } catch (err) {
+      setPageError(getErrorMessage(err, 'Status update failed'));
+    }
   };
 
-  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const set = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
   // Filtering
   const filtered = apps.filter((a) => {
@@ -104,11 +139,18 @@ export default function Applications() {
           <h1 className="text-2xl font-bold text-gray-900">My Applications</h1>
           <p className="text-gray-500 mt-1">{apps.length} total applications</p>
         </div>
-        <button onClick={openAdd}
-          className="inline-flex items-center gap-2 bg-primary-600 text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-primary-700 transition-colors shadow-sm">
+        <button type="button" onClick={openAdd}
+          className="inline-flex items-center gap-2 bg-primary-600 text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-primary-700 active:scale-[0.98] transition-all shadow-sm">
           + Add Application
         </button>
       </div>
+
+      {pageError && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6 text-sm flex items-center justify-between">
+          <span>{pageError}</span>
+          <button type="button" onClick={() => setPageError('')} aria-label="Dismiss error" className="text-red-500 hover:text-red-700 font-bold ml-4">×</button>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3 mb-6">
@@ -170,7 +212,7 @@ export default function Applications() {
                 <button onClick={() => handleDelete(app.id)}
                   className="text-sm text-red-500 font-medium hover:text-red-700 px-2">Delete</button>
                 {app.officialLink && (
-                  <a href={app.officialLink} target="_blank" rel="noreferrer"
+                  <a href={app.officialLink} target="_blank" rel="noreferrer" aria-label="Open official link"
                     className="text-sm text-gray-400 hover:text-primary-600">🔗</a>
                 )}
               </div>
@@ -186,7 +228,7 @@ export default function Applications() {
             <div className="p-6">
               <div className="flex items-center justify-between mb-5">
                 <h2 className="text-lg font-bold text-gray-900">{editId ? 'Edit Application' : 'Add Application'}</h2>
-                <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-600 text-xl">×</button>
+                <button type="button" onClick={() => setShowModal(false)} aria-label="Close modal" className="text-gray-400 hover:text-gray-600 text-xl">×</button>
               </div>
               {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-lg mb-4 text-sm">{error}</div>}
               <form onSubmit={handleSave} className="space-y-4">
@@ -195,6 +237,18 @@ export default function Applications() {
                   <input value={form.jobTitle} onChange={set('jobTitle')} required
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none text-sm" />
                 </div>
+                {profiles.length > 0 && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Linked Profile (optional)</label>
+                    <select value={form.profileId} onChange={set('profileId')}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
+                      <option value="">None</option>
+                      {profiles.map((p) => (
+                        <option key={p.id} value={p.id}>{p.profileName}{p.isDefault ? ' ★' : ''}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Department</label>

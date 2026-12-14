@@ -2,7 +2,7 @@
 
 > **Your personal vault for managing government & private job applications, profiles, documents, and more.**
 
-Built with Spring Boot 3 + React 18 — designed for students and job aspirants who apply to SSC, UPSC, IBPS, Railway, State PSC, and other competitive exams.
+Built with Spring Boot 3 + React 19 — designed for students and job aspirants who apply to SSC, UPSC, IBPS, Railway, State PSC, and other competitive exams.
 
 ---
 
@@ -27,7 +27,7 @@ Built with Spring Boot 3 + React 18 — designed for students and job aspirants 
 | Layer | Technology |
 |-------|-----------|
 | **Backend** | Spring Boot 3.4.1, Java 21, Spring Security |
-| **Frontend** | React 18, Vite, Tailwind CSS v3 |
+| **Frontend** | React 19, Vite, Tailwind CSS v3 |
 | **Database** | PostgreSQL 16 |
 | **Auth** | JWT (JJWT 0.13.0) |
 | **Image Processing** | Thumbnailator 0.4.20 |
@@ -60,7 +60,7 @@ Built with Spring Boot 3 + React 18 — designed for students and job aspirants 
 - **Java 21+** ([Download](https://adoptium.net/))
 - **Node.js 18+** ([Download](https://nodejs.org/))
 - **PostgreSQL 16+** (or Docker)
-- **Maven** (bundled with Spring Boot wrapper)
+- **Maven 3.9+** ([Download](https://maven.apache.org/))
 
 ### 1. Clone the Repository
 
@@ -88,7 +88,7 @@ cp .env.example .env
 
 ```bash
 cd backend
-./mvnw spring-boot:run
+mvn spring-boot:run
 ```
 
 - **API:** http://localhost:8080

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { profilesAPI, applicationsAPI, notificationsAPI } from '../services/api';
+import { profilesAPI, applicationsAPI, notificationsAPI, getErrorMessage } from '../services/api';
 
 const STATUS_COLORS = {
   APPLIED: 'bg-blue-100 text-blue-700',
@@ -14,6 +14,18 @@ const STATUS_COLORS = {
 
 const formatStatus = (s) => s?.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) || '';
 
+function daysUntil(dateStr) {
+  if (!dateStr) return '';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const target = new Date(y, m - 1, d);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diff = Math.round((target - today) / (1000 * 60 * 60 * 24));
+  if (diff <= 0) return 'Today';
+  if (diff === 1) return 'Tomorrow';
+  return `${diff} days`;
+}
+
 export default function Dashboard() {
   const { user } = useAuth();
   const [profiles, setProfiles] = useState([]);
@@ -21,36 +33,42 @@ export default function Dashboard() {
   const [allApps, setAllApps] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     Promise.all([
-      profilesAPI.getAll().then((r) => setProfiles(r.data.data || [])).catch(() => {}),
-      applicationsAPI.getUpcoming().then((r) => setUpcoming(r.data.data || [])).catch(() => {}),
-      applicationsAPI.getAll().then((r) => setAllApps(r.data.data || [])).catch(() => {}),
-      notificationsAPI.getUnreadCount().then((r) => setUnreadCount(r.data.data || 0)).catch(() => {}),
-    ]).finally(() => setLoading(false));
+      profilesAPI.getAll().then((r) => setProfiles(r.data.data || [])),
+      applicationsAPI.getUpcoming().then((r) => setUpcoming(r.data.data || [])),
+      applicationsAPI.getAll().then((r) => setAllApps(r.data.data || [])),
+      notificationsAPI.getUnreadCount().then((r) => setUnreadCount(r.data.data || 0)),
+    ])
+      .catch((err) => setError(getErrorMessage(err, 'Some dashboard data could not be loaded.')))
+      .finally(() => setLoading(false));
   }, []);
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this profile?')) return;
-    try { await profilesAPI.delete(id); setProfiles(profiles.filter((p) => p.id !== id)); } catch {}
+    setError('');
+    try {
+      await profilesAPI.delete(id);
+      setProfiles((prev) => prev.filter((p) => p.id !== id));
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to delete profile'));
+    }
   };
 
   const handleSetDefault = async (id) => {
-    try { await profilesAPI.setDefault(id); setProfiles(profiles.map((p) => ({ ...p, isDefault: p.id === id }))); } catch {}
-  };
-
-  const daysUntil = (date) => {
-    const d = Math.ceil((new Date(date) - new Date()) / (1000 * 60 * 60 * 24));
-    if (d <= 0) return 'Today';
-    if (d === 1) return 'Tomorrow';
-    return `${d} days`;
+    setError('');
+    try {
+      await profilesAPI.setDefault(id);
+      setProfiles((prev) => prev.map((p) => ({ ...p, isDefault: p.id === id })));
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to update default profile'));
+    }
   };
 
   // Stats
   const totalApps = allApps.length;
-  const applied = allApps.filter((a) => a.status === 'APPLIED').length;
-  const examCompleted = allApps.filter((a) => a.status === 'EXAM_COMPLETED').length;
   const resultOut = allApps.filter((a) => a.status === 'RESULT_OUT').length;
 
   if (loading) {
@@ -76,6 +94,13 @@ export default function Dashboard() {
         </h1>
         <p className="text-gray-500 mt-1">Here's an overview of your job tracking dashboard</p>
       </div>
+
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6 text-sm flex items-center justify-between">
+          <span>{error}</span>
+          <button type="button" onClick={() => setError('')} aria-label="Dismiss error" className="text-red-500 hover:text-red-700 font-bold ml-4">×</button>
+        </div>
+      )}
 
       {/* Stats Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -141,31 +166,34 @@ export default function Dashboard() {
             <Link to="/applications" className="text-sm text-primary-600 font-medium hover:underline">View All →</Link>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
-            {upcoming.slice(0, 5).map((app) => (
-              <div key={app.id} className="px-5 py-3.5 flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-semibold text-gray-900">{app.jobTitle}</h3>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {app.department}{app.postName ? ` · ${app.postName}` : ''}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${STATUS_COLORS[app.status] || STATUS_COLORS.OTHER}`}>
-                    {formatStatus(app.status)}
-                  </span>
-                  <div className="text-right">
-                    <p className="text-xs text-gray-400">{app.examDate}</p>
-                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                      daysUntil(app.examDate) === 'Today' ? 'bg-red-100 text-red-700' :
-                      daysUntil(app.examDate) === 'Tomorrow' ? 'bg-amber-100 text-amber-700' :
-                      'bg-blue-50 text-blue-600'
-                    }`}>
-                      {daysUntil(app.examDate)}
+            {upcoming.slice(0, 5).map((app) => {
+              const countdown = daysUntil(app.examDate);
+              return (
+                <div key={app.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-900">{app.jobTitle}</h3>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      {app.department}{app.postName ? ` · ${app.postName}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${STATUS_COLORS[app.status] || STATUS_COLORS.OTHER}`}>
+                      {formatStatus(app.status)}
                     </span>
+                    <div className="text-right">
+                      <p className="text-xs text-gray-400">{app.examDate}</p>
+                      <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                        countdown === 'Today' ? 'bg-red-100 text-red-700' :
+                        countdown === 'Tomorrow' ? 'bg-amber-100 text-amber-700' :
+                        'bg-blue-50 text-blue-600'
+                      }`}>
+                        {countdown}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

@@ -56,3 +56,13 @@ html {
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-fade-in,
+  .skeleton {
+    animation: none;
+  }
+}

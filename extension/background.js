@@ -4,7 +4,12 @@
  * Handles: LOGIN, LOGOUT, FETCH_PROFILES, GET_STATE, SET_ACTIVE_PROFILE
  */
 
-const API_BASE = "http://localhost:8080/api";
+const DEFAULT_API_BASE = "http://localhost:8080/api";
+
+async function getApiBase() {
+  const { apiBase } = await chrome.storage.local.get("apiBase");
+  return (apiBase || DEFAULT_API_BASE).replace(/\/+$/, "");
+}
 
 // ── Listen for messages from popup and content scripts ──
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -17,7 +22,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 async function handleMessage(msg) {
   switch (msg.type) {
     case "LOGIN":
-      return await handleLogin(msg.email, msg.password);
+      return await handleLogin(msg.email, msg.password, msg.apiBase);
     case "LOGOUT":
       return await handleLogout();
     case "FETCH_PROFILES":
@@ -25,6 +30,14 @@ async function handleMessage(msg) {
     case "SET_ACTIVE_PROFILE":
       await chrome.storage.local.set({ activeProfile: msg.profile });
       return { success: true };
+    case "SET_API_BASE": {
+      const cleaned = (msg.apiBase || DEFAULT_API_BASE).trim().replace(/\/+$/, "");
+      if (!/^https?:\/\//i.test(cleaned)) {
+        throw new Error("Server URL must start with http:// or https://");
+      }
+      await chrome.storage.local.set({ apiBase: cleaned });
+      return { success: true, apiBase: cleaned };
+    }
     case "GET_STATE":
       return await getState();
     default:
@@ -33,8 +46,16 @@ async function handleMessage(msg) {
 }
 
 // ── Login: call backend, store JWT + user ──
-async function handleLogin(email, password) {
-  const res = await fetch(`${API_BASE}/auth/login`, {
+async function handleLogin(email, password, customApiBase) {
+  if (customApiBase) {
+    const cleaned = customApiBase.trim().replace(/\/+$/, "");
+    if (!/^https?:\/\//i.test(cleaned)) {
+      throw new Error("Server URL must start with http:// or https://");
+    }
+    await chrome.storage.local.set({ apiBase: cleaned });
+  }
+  const apiBase = await getApiBase();
+  const res = await fetch(`${apiBase}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
@@ -55,9 +76,9 @@ async function handleLogin(email, password) {
   return await fetchProfiles();
 }
 
-// ── Logout: clear all stored data ──
+// ── Logout: clear auth/profile data while keeping configured apiBase ──
 async function handleLogout() {
-  await chrome.storage.local.clear();
+  await chrome.storage.local.remove(["token", "user", "profiles", "activeProfile"]);
   return { success: true };
 }
 
@@ -66,13 +87,14 @@ async function fetchProfiles() {
   const { token } = await chrome.storage.local.get("token");
   if (!token) throw new Error("Not authenticated");
 
-  const res = await fetch(`${API_BASE}/profiles`, {
+  const apiBase = await getApiBase();
+  const res = await fetch(`${apiBase}/profiles`, {
     headers: { Authorization: `Bearer ${token}` },
   });
 
   // Handle expired JWT
   if (res.status === 401) {
-    await chrome.storage.local.clear();
+    await chrome.storage.local.remove(["token", "user", "profiles", "activeProfile"]);
     throw new Error("SESSION_EXPIRED");
   }
 
@@ -94,12 +116,13 @@ async function fetchProfiles() {
 
 // ── Get current state (for popup and content script) ──
 async function getState() {
-  const data = await chrome.storage.local.get(["token", "user", "profiles", "activeProfile"]);
+  const data = await chrome.storage.local.get(["token", "user", "profiles", "activeProfile", "apiBase"]);
   return {
     success: true,
     isLoggedIn: !!data.token,
     user: data.user || null,
     profiles: data.profiles || [],
     activeProfile: data.activeProfile || null,
+    apiBase: data.apiBase || DEFAULT_API_BASE,
   };
 }
